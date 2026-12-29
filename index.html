@@ -903,21 +903,41 @@ function calculateDraftScores(){
   window.currentCalculatedScores=raw;renderScoreInputs(raw)
 }
 
-function confirmScoreEvent(){
-  let rows=window.currentCalculatedScores||[];if(!rows.length){alert('먼저 포인트 계산을 해 주세요.');return}
+async function confirmScoreEvent(){
+  const rows=window.currentCalculatedScores||[];
+  if(!rows.length){alert('먼저 포인트 계산을 해 주세요.');return;}
   const nowYear=currentSeasonYear();
-  if(scoreYear<nowYear&&!confirm(`${scoreYear}년 과거 시즌 데이터입니다.
-수정/확정하면 해당 시즌의 월별 및 연간 순위가 다시 계산됩니다. 계속하시겠습니까?`))return;
-  let events=getScoreEvents();
+  if(scoreYear<nowYear&&!confirm(scoreYear+'년 과거 시즌 데이터입니다. 수정/확정하면 과거 시즌 순위가 다시 계산됩니다. 계속하시겠습니까?'))return;
   const candidates=getClubEvents().filter(e=>e.type===scoreType&&+String(e.date||'').slice(0,4)===+scoreYear&&+String(e.date||'').slice(5,7)===+scoreMonth).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   const clubEvent=candidates[candidates.length-1];
-  const actualYear=clubEvent?.date?+clubEvent.date.slice(0,4):scoreYear;
-  const actualMonth=clubEvent?.date?+clubEvent.date.slice(5,7):scoreMonth;
-  const existing=findExistingScoreEvent(actualYear,actualMonth,scoreType);
-  let key=existing?existing[0]:scoreStorageKey(actualYear,actualMonth,scoreType,clubEvent?.id||'');
-  events[key]={year:actualYear,month:actualMonth,type:scoreType,eventId:clubEvent?.id||null,status:'CONFIRMED',confirmedAt:new Date().toISOString(),eventDate:clubEvent?.date||null,location:clubEvent?.location||null,courseName:clubEvent?.courseName||null,title:clubEvent?.title||`${actualMonth}월 ${scoreType==='FIELD'?'필드':'스크린'} 대회`,results:rows};saveScoreEvents(events);
-  alert(`${actualYear}년 ${actualMonth}월 ${scoreType==='FIELD'?'필드':'스크린'} 결과가 확정되었습니다.
-월별 순위와 ${actualYear}년 연간 RANKING에 반영되었습니다.`);rankingMode='MONTHLY';rankingYear=actualYear;rankingMonth=actualMonth;closeModal();render('ranking');document.querySelectorAll('.navitem').forEach(x=>x.classList.remove('active'));document.querySelector('[data-page="ranking"]')?.classList.add('active')
+  const isUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if(!clubEvent||!isUuid.test(String(clubEvent.id||''))){
+    alert(scoreYear+'년 '+scoreMonth+'월 '+(scoreType==='FIELD'?'필드':'스크린')+' 대회 일정이 서버에 등록되지 않았습니다.\n\nEVENT > 일정에서 해당 대회를 먼저 등록하고 다시 스코어를 입력해 주세요. 연결되지 않은 결과는 확정하지 않습니다.');
+    return;
+  }
+  const actualYear=Number(clubEvent.date.slice(0,4)),actualMonth=Number(clubEvent.date.slice(5,7));
+  const all=getScoreEvents();
+  const key=scoreStorageKey(actualYear,actualMonth,scoreType,clubEvent.id);
+  const updatedScore={
+    year:actualYear,month:actualMonth,type:scoreType,eventId:clubEvent.id,
+    status:'CONFIRMED',confirmedAt:new Date().toISOString(),eventDate:clubEvent.date,
+    location:clubEvent.location||null,courseName:clubEvent.courseName||null,title:clubEvent.title,results:rows
+  };
+  try{
+    if(typeof window.hfPersistScoreEvent!=='function')throw new Error('서버 저장 기능을 불러오지 못했습니다. 앱을 다시 열어 주세요.');
+    await window.hfPersistScoreEvent([key,updatedScore]);
+    // Only commit local cache after the Supabase write succeeds.
+    all[key]=updatedScore;
+    saveScoreEvents(all);
+    alert(actualYear+'년 '+actualMonth+'월 '+(scoreType==='FIELD'?'필드':'스크린')+' 결과가 서버에 저장되었습니다.\n월별 순위와 해당 연도 포인트 랭킹에 반영됩니다.');
+    rankingMode='MONTHLY';rankingYear=actualYear;rankingMonth=actualMonth;
+    closeModal();render('ranking');
+    document.querySelectorAll('.navitem').forEach(x=>x.classList.remove('active'));
+    document.querySelector('[data-page="ranking"]')?.classList.add('active');
+  }catch(error){
+    console.error('[HF] score save failed',error);
+    alert('스코어 서버 저장에 실패했습니다. 결과는 확정하지 않았습니다.\n\n'+(error?.message||error));
+  }
 }
 function openModal(html){modal.classList.remove('hidden');sheet.innerHTML=`<div class="handle"></div>${html}`}function closeModal(){modal.classList.add('hidden')}
 
