@@ -6,7 +6,55 @@ const iosSafari=()=>{const ua=navigator.userAgent||'';const ios=/iPad|iPhone|iPo
 const standalone=()=>window.matchMedia?.('(display-mode: standalone)').matches||window.navigator.standalone===true;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstallPrompt=e;if(typeof currentPage!=='undefined'&&currentPage==='more')render('more')});
 window.addEventListener('appinstalled',()=>{deferredInstallPrompt=null});
-async function syncMemberDirectory(){if(typeof currentUser==='undefined'||!currentUser||typeof hfSupabase==='undefined')return;try{const{data,error}=await hfSupabase.from('member_score_directory').select('id,full_name,nickname,phone_e164,company_name,department_name,position_title,role,status');if(error||!Array.isArray(data))return;const byPhone=new Map(data.map(x=>[x.phone_e164,x]));data.forEach(row=>{const m=members.find(x=>x.phone===row.phone_e164);if(!m)return;m.dbId=row.id;m.name=row.full_name||m.name;m.nick=row.nickname||'';m.company=row.company_name||m.company;m.dept=row.department_name||m.dept;m.position=row.position_title||m.position;m.status=row.status==='paused'?'PAUSED':row.status==='inactive'?'INACTIVE':'ACTIVE';m.role=row.role});const mine=byPhone.get(currentUser.phone);if(mine){currentUser.dbId=mine.id;currentUser.name=mine.full_name||currentUser.name;currentUser.nick=mine.nickname||'';currentUser.company=mine.company_name||currentUser.company;currentUser.dept=mine.department_name||currentUser.dept;currentUser.position=mine.position_title||currentUser.position;currentUser.role=mine.role==='primary_admin'?'PRIMARY_ADMIN':mine.role==='assistant_admin'?'ASSISTANT_ADMIN':'USER'}}catch(e){console.warn('[HANIL-FUJI] member sync failed',e)}}
+function stableMemberId(uuid){
+  // The existing UI expects numeric member IDs. Derive stable IDs for new DB members.
+  let hash=2166136261;
+  for(const char of String(uuid||'')){hash=Math.imul(hash^char.charCodeAt(0),16777619)>>>0}
+  return 100000000+(hash%1900000000);
+}
+async function syncMemberDirectory(){
+  if(typeof currentUser==='undefined'||!currentUser||typeof hfSupabase==='undefined')return;
+  try{
+    const{data,error}=await hfSupabase.from('member_score_directory').select('id,full_name,nickname,phone_e164,company_name,department_name,position_title,role,status');
+    if(error||!Array.isArray(data))return;
+    const byPhone=new Map(data.map(row=>[row.phone_e164,row]));
+    for(const row of data){
+      if(!row.phone_e164)continue;
+      let m=members.find(existing=>existing.phone===row.phone_e164);
+      if(!m){
+        const id=stableMemberId(row.id);
+        if(members.some(existing=>existing.id===id&&existing.phone!==row.phone_e164)){
+          console.warn('[HANIL-FUJI] new member id collision; cannot import',row.id);continue;
+        }
+        m={id,name:row.full_name||'회원',phone:row.phone_e164,dept:row.department_name||'',position:row.position_title||'',
+          nick:row.nickname||'',company:row.company_name||'',role:'USER',status:'ACTIVE'};
+        members.push(m);
+      }
+      m.dbId=row.id;
+      m.name=row.full_name||m.name;
+      m.nick=row.nickname||'';
+      m.company=row.company_name||m.company;
+      m.dept=row.department_name||m.dept;
+      m.position=row.position_title||m.position;
+      m.status=row.status==='paused'?'PAUSED':row.status==='inactive'?'INACTIVE':'ACTIVE';
+      m.role=row.role==='primary_admin'?'PRIMARY_ADMIN':row.role==='assistant_admin'?'ASSISTANT_ADMIN':'USER';
+    }
+    const mine=byPhone.get(currentUser.phone);
+    if(mine){
+      const local=members.find(m=>m.phone===currentUser.phone);
+      if(local)currentUser.id=local.id;
+      currentUser.dbId=mine.id;
+      currentUser.name=mine.full_name||currentUser.name;
+      currentUser.nick=mine.nickname||'';
+      currentUser.company=mine.company_name||currentUser.company;
+      currentUser.dept=mine.department_name||currentUser.dept;
+      currentUser.position=mine.position_title||currentUser.position;
+      currentUser.role=mine.role==='primary_admin'?'PRIMARY_ADMIN':mine.role==='assistant_admin'?'ASSISTANT_ADMIN':'USER';
+    }
+    window.members=members;
+    if(typeof saveMembers==='function')saveMembers();
+  }catch(e){console.warn('[HANIL-FUJI] member sync failed',e)}
+}
 async function loadNotificationSetting(){if(!currentUser?.dbId||typeof hfSupabase==='undefined')return;try{const{data,error}=await hfSupabase.from('member_settings').select('nickname,notify_event_updates').eq('member_id',currentUser.dbId).maybeSingle();if(error)return;currentUser.nick=data?.nickname||'';currentUser.notifyEventUpdates=data?.notify_event_updates!==false;const m=members.find(x=>x.phone===currentUser.phone);if(m)m.nick=currentUser.nick}catch(e){console.warn('[HANIL-FUJI] notification setting load failed',e)}}
 window.saveNotificationSetting=async function(value){
   if(!currentUser?.dbId){alert('회원 정보 연결을 확인할 수 없습니다.');return}
