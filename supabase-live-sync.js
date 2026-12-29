@@ -221,7 +221,7 @@
           return {memberId:member.id,grossScore:gross,score:gross,handicap,adjusted:gross+handicap,rank:Number(s.rank_position||0),total:Number(s.points_awarded||0)};
         }).filter(Boolean);
         if(!rows.length)continue;
-        const date=event.starts_at?String(event.starts_at).slice(0,10):new Date().toISOString().slice(0,10);
+        const date=event.starts_at?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(event.starts_at)):new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
         const key=event.legacy_key||event.id;
         next[key]={year:Number(date.slice(0,4)),month:Number(date.slice(5,7)),type:event.event_type==='field'?'FIELD':'SCREEN',status:event.event_status==='completed'?'CONFIRMED':'DRAFT',eventDate:date,location:event.venue_name||'',courseName:event.course_name||'',title:event.title||'',results:rows};
       }
