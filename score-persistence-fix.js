@@ -19,7 +19,7 @@ async function persistLatestScoreEvent(pair){
   const [,event]=pair;
   if(!validUuid(event.eventId))throw new Error('연결된 대회 정보를 찾지 못했습니다. EVENT 일정에서 해당 대회를 확인해 주세요.');
 
-  const localMembers=readJson('hf_members',[]);
+  const localMembers=(window.members&&window.members.length)?window.members:readJson('hf_members',[]);
   const {data:directory,error:dirError}=await window.hfSupabase.from('member_score_directory').select('id,phone_e164');
   if(dirError)throw dirError;
   const dbIdByPhone=new Map((directory||[]).map(x=>[String(x.phone_e164||''),x.id]));
