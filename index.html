@@ -744,7 +744,7 @@ function dataBackupMenu(){
 function exportAppBackup(){
   if(!currentUser || currentUser.role==='USER'){alert('관리자만 사용할 수 있습니다.');return}
   saveMembers();
-  const keys=['hf_members','hf_club_events','hf_notices','hf_event_groups','hf_groups','hf_score_events','hf_fee_status_2026'];
+  const keys=['hf_members','hf_club_events','hf_notices','hf_event_groups','hf_groups','hf_score_events',...Object.keys(localStorage).filter(k=>/^hf_fee_status_\d{4}$/.test(k))];
   const data={app:'HANIL-FUJI & FUJI GLOBAL GOLF COMMUNITY',version:'v27',exportedAt:new Date().toISOString(),data:{}};
   keys.forEach(k=>{const v=localStorage.getItem(k);if(v!==null)data.data[k]=v});
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'});
@@ -765,7 +765,7 @@ function importAppBackup(){
     try{
       const backup=JSON.parse(reader.result);
       if(!backup || !backup.data || typeof backup.data!=='object')throw new Error('invalid backup');
-      const allowed=['hf_members','hf_club_events','hf_notices','hf_event_groups','hf_groups','hf_score_events','hf_fee_status_2026'];
+      const allowed=['hf_members','hf_club_events','hf_notices','hf_event_groups','hf_groups','hf_score_events',...Object.keys(backup.data).filter(k=>/^hf_fee_status_\d{4}$/.test(k))];
       allowed.forEach(k=>{if(Object.prototype.hasOwnProperty.call(backup.data,k))localStorage.setItem(k,String(backup.data[k]))});
       alert('데이터 복원이 완료되었습니다. 화면을 새로 불러옵니다.');
       location.reload();
@@ -1087,5 +1087,6 @@ window.hfRefreshSharedData=async function(){
 <script src="./more-enhancements.js"></script>
 <script src="./password-enhancements.js"></script>
 <script src="./admin-password-menu-restoration.js?v=20261229-2"></script>
+<script src="./annual-fee-rollover.js?v=20261229"></script>
 </body>
 </html>
