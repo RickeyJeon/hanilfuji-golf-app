@@ -60,31 +60,11 @@ async function persistLatestScoreEvent(pair){
   window.dispatchEvent(new CustomEvent('hf:scores-saved',{detail:{eventId:event.eventId,count:cards.length}}));
 }
 
-function install(){
-  const original=window.confirmScoreEvent;
-  if(typeof original!=='function'||original.__hfSupabaseWrapped)return false;
-  async function wrappedConfirmScoreEvent(){
-    if(!isAdmin())return original.apply(this,arguments);
-    const before=latestConfirmedScoreEvent();
-    const beforeStamp=before?.[1]?.confirmedAt||'';
-    original.apply(this,arguments);
-    const after=latestConfirmedScoreEvent();
-    const afterStamp=after?.[1]?.confirmedAt||'';
-    if(!after||afterStamp===beforeStamp)return;
-    try{
-      await persistLatestScoreEvent(after);
-    }catch(error){
-      console.error('[HF] score Supabase save failed',error);
-      alert('스코어는 기기에 임시 저장됐지만 서버 저장에 실패했습니다.\n\n'+(error?.message||error)+'\n\n다시 결과 확정을 눌러 주세요.');
-    }
-  }
-  wrappedConfirmScoreEvent.__hfSupabaseWrapped=true;
-  window.confirmScoreEvent=wrappedConfirmScoreEvent;
-  return true;
-}
-
-if(!install()){
-  let tries=0;
-  const timer=setInterval(()=>{tries++;if(install()||tries>40)clearInterval(timer)},100);
-}
+// Called by the score confirmation flow before a local success message.
+// If the database write fails, the caller leaves the score unconfirmed.
+window.hfPersistScoreEvent=async function(pair){
+  if(!isAdmin())throw new Error('관리자 권한이 없습니다.');
+  if(!window.currentUser?.dbId)throw new Error('관리자 회원정보가 준비되지 않았습니다.');
+  return persistLatestScoreEvent(pair);
+};
 })();
