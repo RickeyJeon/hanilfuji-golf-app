@@ -35,6 +35,27 @@
       list.insertBefore(item,list.firstChild);
       return result;
     };
+    // Keep the legacy profile editor, but expose account management from its screen too.
+    if(typeof adminMembers==='function'){
+      const oldMembers=adminMembers;
+      adminMembers=function(){
+        const result=oldMembers.apply(this,arguments);
+        if(!isAccountAdmin())return result;
+        const sheet=document.querySelector('#sheet');
+        const heading=sheet?.querySelector('h3');
+        if(heading&&!sheet.querySelector('[data-account-entry]')){
+          const button=document.createElement('button');
+          button.type='button';
+          button.className='btn secondary full';
+          button.dataset.accountEntry='1';
+          button.style.marginBottom='12px';
+          button.textContent='🔑 회원 계정 관리 · 임시 비밀번호 발급';
+          button.onclick=function(){window.openAdminMembers()};
+          heading.insertAdjacentElement('afterend',button);
+        }
+        return result;
+      };
+    }
     return true;
   }
   if(!install())window.addEventListener('load',install,{once:true});
