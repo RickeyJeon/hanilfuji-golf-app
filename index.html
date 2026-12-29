@@ -606,7 +606,9 @@ function openAverageRanking(type=recordType){
   averageType=type;rankingMode='AVERAGE';
   go('ranking',document.querySelector('[data-page=ranking]'));
 }
+let rankingSessionYear=currentSeasonYear();
 function rankingPage(){
+  if(rankingSessionYear!==currentSeasonYear()){rankingSessionYear=currentSeasonYear();rankingYear=rankingSessionYear;rankingMonth=currentSeasonMonth()}
   const years=availableSeasonYears();
   if(!years.includes(+rankingYear))rankingYear=years[0]||currentSeasonYear();
   let confirmed=Object.values(getScoreEvents()).filter(e=>e.status==='CONFIRMED'&&+e.year===+rankingYear);
@@ -667,13 +669,17 @@ function skillGrade(avg){
   return {key:'beginner',label:'BEGINNER',name:'비기너'};
 }
 function gradeKeyForMember(memberId,type=recordType){const info=memberRecentAverage(memberId,type);return skillGrade(info?info.avg:null).key;}
+let recordBestYear=currentSeasonYear();
 function recordPage(){
   const rec=memberRecord(currentUser.id,recordType),recent=rec.slice(-5),vals=recent.map(x=>x.gross),avgNum=vals.length?(vals.reduce((a,b)=>a+b,0)/vals.length):null,avg=avgNum!==null?avgNum.toFixed(1):'—';
   const grade=skillGrade(avgNum);
-  const best=rec.length?rec.reduce((a,b)=>b.gross<a.gross?b:(b.gross===a.gross&&new Date(b.date)>=new Date(a.date)?b:a)):null;
+  const bestYears=[...new Set([currentSeasonYear(),...rec.map(r=>+String(r.date||'').slice(0,4)).filter(Boolean)])].sort((a,b)=>b-a);
+  if(recordBestYear!=='ALL'&&!bestYears.includes(+recordBestYear))recordBestYear=currentSeasonYear();
+  const bestRecords=recordBestYear==='ALL'?rec:rec.filter(r=>+String(r.date||'').slice(0,4)===+recordBestYear);
+  const best=bestRecords.length?bestRecords.reduce((a,b)=>b.gross<a.gross?b:(b.gross===a.gross&&new Date(b.date)>=new Date(a.date)?b:a)):null;
   const chartRows=recordType==='SCREEN'?recent:recent.slice(-5),chartData=chartRows.map(x=>[x.shortDate,x.gross,x.location]);
   const trendLabel=recordType==='SCREEN'?'최근 스크린 5경기':'최근 필드 5경기';
-  return `<div class="section-title"><h2>개인기록</h2><span>${nameOf(currentUser)}</span></div><div class="tabs"><button class="tab ${recordType==='SCREEN'?'active':''}" onclick="recordType='SCREEN';render('record')">스크린</button><button class="tab ${recordType==='FIELD'?'active':''}" onclick="recordType='FIELD';render('record')">필드</button></div><div class="card grade-card grade-${grade.key}"><div class="grade-kicker">${recordType==='SCREEN'?'SCREEN':'FIELD'} · ${grade.label}</div><div class="grade-name">${nameOf(currentUser)}</div><div class="grade-meta"><span>평균 <b>${avg}</b>타</span><span>${recent.length}경기 기준</span></div></div><div class="card"><div class="small">${trendLabel}${recordType==='FIELD'&&rec.length?` · ${recent.length}경기`:''}</div><div style="display:flex;align-items:end;gap:6px;margin-top:4px"><div style="font-size:18px;color:var(--muted)">평균</div><div style="font-size:33px;font-weight:900">${avg}</div><div style="font-size:14px;margin-bottom:5px">타</div></div>${chartSvg(chartData,grade.key)}</div><div class="section-title"><h2>실력 비교</h2><span>${recordType==='SCREEN'?'최근 참여 스크린 5경기 평균':'최근 참여 필드 5경기 평균'}</span></div>${compareCard()}<div class="section-title"><h2>개인 베스트 스코어</h2><select class="select" style="width:100px;padding:8px"><option>2026년</option><option>전체</option></select></div><div class="card best"><div>${best?`<div class="small">${best.courseName?`맵: ${best.courseName} · `:''}${best.location||recordType} · ${String(best.date).replaceAll('-','.')}</div><div class="bestscore">${best.gross}<span style="font-size:15px">타</span></div><div class="small">확정 경기 기준 개인 최저 실제 타수</div>`:'<div class="empty">아직 확정된 기록이 없습니다.<br>관리자가 스코어를 확정하면 자동으로 반영됩니다.</div>'}</div><div class="mini-map">⛳</div></div>`
+  return `<div class="section-title"><h2>개인기록</h2><span>${nameOf(currentUser)}</span></div><div class="tabs"><button class="tab ${recordType==='SCREEN'?'active':''}" onclick="recordType='SCREEN';render('record')">스크린</button><button class="tab ${recordType==='FIELD'?'active':''}" onclick="recordType='FIELD';render('record')">필드</button></div><div class="card grade-card grade-${grade.key}"><div class="grade-kicker">${recordType==='SCREEN'?'SCREEN':'FIELD'} · ${grade.label}</div><div class="grade-name">${nameOf(currentUser)}</div><div class="grade-meta"><span>평균 <b>${avg}</b>타</span><span>${recent.length}경기 기준</span></div></div><div class="card"><div class="small">${trendLabel}${recordType==='FIELD'&&rec.length?` · ${recent.length}경기`:''}</div><div style="display:flex;align-items:end;gap:6px;margin-top:4px"><div style="font-size:18px;color:var(--muted)">평균</div><div style="font-size:33px;font-weight:900">${avg}</div><div style="font-size:14px;margin-bottom:5px">타</div></div>${chartSvg(chartData,grade.key)}</div><div class="section-title"><h2>실력 비교</h2><span>${recordType==='SCREEN'?'최근 참여 스크린 5경기 평균':'최근 참여 필드 5경기 평균'}</span></div>${compareCard()}<div class="section-title"><h2>개인 베스트 스코어</h2><select class="select" style="width:100px;padding:8px" onchange="recordBestYear=this.value==='ALL'?'ALL':+this.value;render('record')">${bestYears.map(y=>`<option value="${y}" ${recordBestYear===y?'selected':''}>${y}년</option>`).join('')}<option value="ALL" ${recordBestYear==='ALL'?'selected':''}>전체</option></select></div><div class="card best"><div>${best?`<div class="small">${best.courseName?`맵: ${best.courseName} · `:''}${best.location||recordType} · ${String(best.date).replaceAll('-','.')}</div><div class="bestscore">${best.gross}<span style="font-size:15px">타</span></div><div class="small">확정 경기 기준 개인 최저 실제 타수</div>`:'<div class="empty">아직 확정된 기록이 없습니다.<br>관리자가 스코어를 확정하면 자동으로 반영됩니다.</div>'}</div><div class="mini-map">⛳</div></div>`
 }
 function memberRecentAverage(memberId,type=recordType){
   const all=memberRecord(memberId,type);
@@ -957,7 +963,7 @@ async function loadSupabaseScoreEvents(){
   events.forEach((event)=>{
     const rows=scores.filter((score)=>score.event_id===event.id).map((score)=>({memberId:legacyByDbId.get(score.member_id),grossScore:score.gross_score,score:score.gross_score,handicap:+score.handicap_adjustment||0,adjusted:score.gross_score+(+score.handicap_adjustment||0),rank:score.rank_position||0,total:score.points_awarded||0})).filter((row)=>row.memberId!==undefined);
     if(!rows.length)return;
-    const date=event.starts_at?.slice(0,10)||new Date().toISOString().slice(0,10);
+    const date=event.starts_at?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(event.starts_at)):currentSeasonDate();
     next[event.legacy_key||event.id]={year:+date.slice(0,4),month:+date.slice(5,7),type:event.event_type==='field'?'FIELD':'SCREEN',status:event.event_status==='completed'?'CONFIRMED':'DRAFT',eventDate:date,title:event.title,location:event.venue_name||'',courseName:event.course_name||'',results:rows};
   });
   if(Object.keys(next).length)dbScoreEvents=next;
